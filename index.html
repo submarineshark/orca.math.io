@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Math Quiz Blitz</title>
+<style>
+  body { font-family: Arial, sans-serif; max-width: 600px; margin: 30px auto; text-align: center; }
+  input, select, button { padding: 8px; margin: 10px 5px; font-size: 16px; }
+  #question { font-size: 24px; margin: 20px 0; }
+  #timer { font-weight: bold; font-size: 20px; margin: 15px 0; }
+  #leaderboard { margin-top: 30px; text-align: left; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border: 1px solid #ccc; padding: 8px; }
+  th { background: #eee; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+
+<h1>Math Quiz Blitz</h1>
+
+<div id="startScreen">
+  <input type="text" id="playerName" placeholder="Enter your name" />
+  <select id="difficulty">
+    <option value="easy">Easy (10s)</option>
+    <option value="medium">Medium (15s)</option>
+    <option value="extreme">Extreme (25s)</option>
+  </select>
+  <button onclick="startQuiz()">Start Quiz</button>
+</div>
+
+<div id="quizScreen" class="hidden">
+  <div id="question"></div>
+  <input type="number" id="answerInput" placeholder="Your answer" autocomplete="off" />
+  <div>
+    <button onclick="submitAnswer()">Submit</button>
+  </div>
+  <div id="timer"></div>
+  <div id="feedback"></div>
+</div>
+
+<div id="resultScreen" class="hidden">
+  <h2>Quiz Over!</h2>
+  <p id="finalScore"></p>
+  <p id="category"></p>
+  <button onclick="resetGame()">Play Again</button>
+</div>
+
+<div id="leaderboard" class="hidden">
+  <h2>Leaderboard</h2>
+  <table>
+    <thead>
+      <tr><th>Rank</th><th>Player</th><th>Score</th><th>Category</th></tr>
+    </thead>
+    <tbody id="leaderboardBody"></tbody>
+  </table>
+</div>
+
+<script>
+  const questionCount = 10; // Total questions per quiz
+  let playerName = "";
+  let difficulty = "easy";
+  let timeLimits = { easy: 10, medium: 15, extreme: 25 };
+  let timer;
+  let timeLeft;
+  let currentQuestion = 0;
+  let score = 0;
+
+  let currentAnswer = null;
+
+  // Leaderboard stored in localStorage so it persists across sessions
+  let leaderboard = JSON.parse(localStorage.getItem('mathQuizLeaderboard')) || [];
+
+  const categories = [
+    { name: "Amateur", min: 0 },
+    { name: "Intermediate", min: 20 },
+    { name: "Advanced", min: 40 },
+    { name: "Master", min: 60 },
+    { name: "Grandmaster", min: 80 }
+  ];
+
+  function startQuiz() {
+    playerName = document.getElementById('playerName').value.trim();
+    difficulty = document.getElementById('difficulty').value;
+
+    if (!playerName) {
+      alert("Please enter your name.");
+      return;
+    }
+
+    score = 0;
+    currentQuestion = 0;
+
+    document.getElementById('startScreen').classList.add('hidden');
+    document.getElementById('leaderboard').classList.add('hidden');
+    document.getElementById('resultScreen').classList.add('hidden');
+    document.getElementById('quizScreen').classList.remove('hidden');
+    document.getElementById('feedback').textContent = "";
+    
+    nextQuestion();
+  }
+
+  function nextQuestion() {
+    if (currentQuestion >= questionCount) {
+      endQuiz();
+      return;
+    }
+
+    currentQuestion++;
+    document.getElementById('answerInput').value = "";
+    document.getElementById('answerInput').focus();
+    document.getElementById('feedback').textContent = "";
+
+    const q = generateQuestion();
+    currentAnswer = q.answer;
+    document.getElementById('question').textContent = `Q${currentQuestion}: ${q.text}`;
+    startTimer(timeLimits[difficulty]);
+  }
+
+  function generateQuestion() {
+    // Generate random numbers 1-20
+    const a = Math.floor(Math.random() * 20) + 1;
+    const b = Math.floor(Math.random() * 20) + 1;
+    const operations = ['+', '-', '*', '/'];
+    const op = operations[Math.floor(Math.random() * operations.length)];
+
+    let questionText = "";
+    let answer;
+
+    switch (op) {
+      case '+':
+        answer = a + b;
+        questionText = `${a} + ${b} = ?`;
+        break;
+      case '-':
+        // Ensure no negative answer
+        if (a < b) {
+          answer = b - a;
+          questionText = `${b} - ${a} = ?`;
+        } else {
+          answer = a - b;
+          questionText = `${a} - ${b} = ?`;
+        }
+        break;
+      case '*':
+        answer = a * b;
+        questionText = `${a} × ${b} = ?`;
+        break;
+      case '/':
+        // To ensure integer division without remainder:
+        const product = a * b;
+        answer = a;
+        questionText = `${product} ÷ ${b} = ?`;
+        break;
+    }
+    return { text: questionText, answer: answer };
+  }
+
+  function startTimer(seconds) {
+    timeLeft = seconds;
+    document.getElementById('timer').textContent = `Time left: ${timeLeft}s`;
+    clearInterval(timer);
+    timer = setInterval(() => {
+      timeLeft--;
+      document.getElementById('timer').textContent = `Time left: ${timeLeft}s`;
+      if (timeLeft <= 0) {
+        clearInterval(timer);
+        document.getElementById('feedback').textContent = `Time's up! Correct answer: ${currentAnswer}`;
+        setTimeout(nextQuestion, 2000);
+      }
+    }, 1000);
+  }
+
+  function submitAnswer() {
+    clearInterval(timer);
+    const userAnswer = parseFloat(document.getElementById('answerInput').value);
+    if (isNaN(userAnswer)) {
+      alert("Please enter a valid number!");
+      startTimer(timeLeft); // resume timer
+      return;
+    }
+
+    if (Math.abs(userAnswer - currentAnswer) < 0.01) {
+      score += 10; // 10 points per correct answer
+      document.getElementById('feedback').textContent = "Correct! +10 points";
+    } else {
+      document.getElementById('feedback').textContent = `Wrong! Correct answer: ${currentAnswer}`;
+    }
+
+    setTimeout(nextQuestion, 2000);
+  }
+
+  function endQuiz() {
+    document.getElementById('quizScreen').classList.add('hidden');
+    document.getElementById('resultScreen').classList.remove('hidden');
+    document.getElementById('leaderboard').classList.remove('hidden');
+
+    document.getElementById('finalScore').textContent = `${playerName}, your final score is ${score}.`;
+    
+    const cat = getCategory(score);
+    document.getElementById('category').textContent = `Your category: ${cat}`;
+
+    // Save to leaderboard
+    leaderboard.push({ name: playerName, score: score, category: cat });
+    // Sort leaderboard descending by score
+    leaderboard.sort((a,b) => b.score - a.score);
+    // Keep top 10 only
+    if (leaderboard.length > 10) leaderboard = leaderboard.slice(0,10);
+    localStorage.setItem('mathQuizLeaderboard', JSON.stringify(leaderboard));
+    
+    renderLeaderboard();
+  }
+
+  function getCategory(score) {
+    let cat = categories[0].name;
+    for (let i = categories.length -1; i >= 0; i--) {
+      if (score >= categories[i].min) {
+        cat = categories[i].name;
+        break;
+      }
+    }
+    return cat;
+  }
+
+  function renderLeaderboard() {
+    const tbody = document.getElementById('leaderboardBody');
+    tbody.innerHTML = "";
+
+    leaderboard.forEach((entry, i) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${i+1}</td><td>${entry.name}</td><td>${entry.score}</td><td>${entry.category}</td>`;
+      tbody.appendChild(tr);
+    });
+  }
+
+  function resetGame() {
+    document.getElementById('resultScreen').classList.add('hidden');
+    document.getElementById('startScreen').classList.remove('hidden');
+    document.getElementById('leaderboard').classList.add('hidden');
+    document.getElementById('playerName').value = "";
+  }
+
+  // On page load, render existing leaderboard if any
+  window.onload = () => {
+    if (leaderboard.length > 0) {
+      document.getElementById('leaderboard').classList.remove('hidden');
+      renderLeaderboard();
+    }
+  }
+</script>
+
+</body>
+</html>
